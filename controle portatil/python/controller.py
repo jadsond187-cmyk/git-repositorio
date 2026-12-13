@@ -1,52 +1,68 @@
-
-import sys
 import json
+import sys
+
 import pyautogui
 
+
+ALLOWED_KEYS = {
+    "enter",
+    "backspace",
+    "space",
+    "tab",
+    "esc",
+    "up",
+    "down",
+    "left",
+    "right",
+}
+
 pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0.02
 
-def execute(command):
-    action = command.get("action")
 
-    # Movimento do mouse
+def is_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def execute(message):
+    if not isinstance(message, dict) or message.get("type") != "command":
+        raise ValueError("Invalid command format.")
+
+    action = message.get("action")
+
     if action == "move":
-        x = max(-100, min(100, command.get("x", 0)))
-        y = max(-100, min(100, command.get("y", 0)))
-
+        x = message.get("x")
+        y = message.get("y")
+        if not is_integer(x) or not is_integer(y) or abs(x) > 100 or abs(y) > 100:
+            raise ValueError("Invalid mouse movement.")
         pyautogui.moveRel(x, y)
-
-    # Clique esquerdo
     elif action == "click":
         pyautogui.click()
-
-    # Clique direito
     elif action == "right_click":
         pyautogui.rightClick()
-
-    # Rolagem da tela
     elif action == "scroll":
-        amount = max(-10, min(10, command.get("amount", 0)))
+        amount = message.get("amount")
+        if not is_integer(amount) or abs(amount) > 10:
+            raise ValueError("Invalid scroll amount.")
         pyautogui.scroll(amount)
-
-    # Teclado
     elif action == "key":
-        allowed = {
-            "enter", "backspace", "space",
-            "tab", "esc", "up", "down",
-            "left", "right"
-        }
-
-        key = command.get("key")
-
-        if key in allowed:
-            pyautogui.press(key)
+        key = message.get("key")
+        if not isinstance(key, str) or key not in ALLOWED_KEYS:
+            raise ValueError("Key is not allowed.")
+        pyautogui.press(key)
+    else:
+        raise ValueError("Action is not allowed.")
 
 
-# Recebe comandos enviados pelo Node.js
-for line in sys.stdin:
-    try:
-        command = json.loads(line)
-        execute(command)
+def main():
+    for line in sys.stdin:
+        try:
+            execute(json.loads(line))
+        except (json.JSONDecodeError, ValueError) as error:
+            print(f"Command rejected: {error}", file=sys.stderr, flush=True)
+        except Exception as error:
+            print(f"Controller error: {error}", file=sys.stderr, flush=True)
 
-    except Exception as error:
-        print(str(error), file=sys.stderr, flush=True)
+
+if __name__ == "__main__":
+    main()

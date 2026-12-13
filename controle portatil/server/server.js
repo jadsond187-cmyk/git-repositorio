@@ -1,120 +1,283 @@
+"use strict";
 
 const express = require("express");
-const http = require("http");
-const WebSocket = require("ws");
-const { spawn } = require("child_process");
-const path = require("path");
-const crypto = require("crypto");
+const http = require("node:http");
+const path = require("node:path");
+const { WebSocket, WebSocketServer } = require("ws");
+const {
+    isValidToken,
+    tokensMatch,
+    normalizeCommand
+} = require("./protocol");
 
-const app = express();
-const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
+const MAX_MESSAGE_BYTES = 4096;
 
-const PORT = 3000;
+function createRelayServer({ agentToken, phoneToken }) {
+    if (!isValidToken(agentToken) || !isValidToken(phoneToken)) {
+        throw new Error(
+            "AGENT_TOKEN and PHONE_TOKEN must each contain at least 32 characters."
+        );
+    }
 
-const TOKEN = crypto.randomBytes(24).toString("hex");
+    if (tokensMatch(agentToken, phoneToken)) {
+        throw new Error("AGENT_TOKEN and PHONE_TOKEN must be different.");
+    }
 
-// Inicia o Python
-const python = spawn(
-    "py",
-    [path.join(__dirname, "../python/controller.py")]
-);
+    const app = express();
+    app.disable("x-powered-by");
 
-// Confirma que o Python iniciou
-python.on("spawn", () => {
-    console.log("Controlador Python iniciado!");
-});
+    let agentSocket = null;
+    let phoneSocket = null;
 
-// Captura erros do Python
-python.stderr.on("data", (data) => {
-    console.error("Erro Python:", data.toString());
-});
+    const isAgentConnected = () =>
+        agentSocket !== null &&
+        agentSocket.readyState === WebSocket.OPEN &&
+        agentSocket.authenticated === true;
 
-// Captura falhas ao iniciar o Python
-python.on("error", (error) => {
-    console.error("Falha ao iniciar Python:", error.message);
-});
+    function send(socket, message) {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify(message));
+        }
+    }
 
-// Detecta quando o Python encerra
-python.on("exit", (code) => {
-    console.log("Python encerrou. Código:", code);
-});
+    function sendPhoneStatus() {
+        send(phoneSocket, {
+            type: "status",
+            agentConnected: isAgentConnected()
+        });
+    }
 
-// Disponibiliza a interface web
-app.use(express.static(path.join(__dirname, "../client")));
+    app.get("/healthz", (_request, response) => {
+        response.json({
+            status: "ok",
+            computerConnected: isAgentConnected()
+        });
+    });
 
-wss.on("connection", (socket, request) => {
-    let authenticated = false;
+    app.use(express.static(path.join(__dirname, "../client")));
 
-    const clientAddress =
-        request.socket.remoteAddress || "desconhecido";
+    const server = http.createServer(app);
+    const webSocketServer = new WebSocketServer({
+        noServer: true,
+        maxPayload: MAX_MESSAGE_BYTES
+    });
 
-    console.log(
-        `[${new Date().toISOString()}] Tentativa de conexão de ${clientAddress}`
-    );
+    server.on("upgrade", (request, socket, head) => {
+        let pathname;
 
-    socket.on("message", (message) => {
         try {
-            const data = JSON.parse(message.toString());
+            pathname = new URL(request.url, "http://localhost").pathname;
+        } catch {
+            socket.destroy();
+            return;
+        }
 
-            // Verifica o token de acesso
-            if (!authenticated) {
-                if (data.token === TOKEN) {
-                    authenticated = true;
+        const roleByPath = {
+            "/ws/agent": "agent",
+            "/ws/client": "phone"
+        };
+        const role = roleByPath[pathname];
 
-                    console.log(
-                        `[${new Date().toISOString()}] Cliente autenticado: ${clientAddress}`
-                    );
+        if (!role) {
+            socket.write(
+                "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"
+            );
+            socket.destroy();
+            return;
+        }
 
-                    socket.send(JSON.stringify({
-                        status: "connected"
-                    }));
+        webSocketServer.handleUpgrade(request, socket, head, (client) => {
+            webSocketServer.emit("connection", client, role);
+        });
+    });
 
-                } else {
-                    console.warn(
-                        `[${new Date().toISOString()}] Token inválido de ${clientAddress}; conexão recusada`
-                    );
+    webSocketServer.on("connection", (socket, role) => {
+        socket.authenticated = false;
+        socket.isAlive = true;
+        socket.on("pong", () => {
+            socket.isAlive = true;
+        });
 
-                    socket.close();
-                }
+        socket.on("message", (rawMessage) => {
+            let message;
 
+            try {
+                message = JSON.parse(rawMessage.toString());
+            } catch {
+                send(socket, {
+                    type: "error",
+                    code: "invalid_message",
+                    message: "Mensagem inválida."
+                });
+                socket.close(1008, "Invalid message");
                 return;
             }
 
-            // Ações permitidas
-            const allowedActions = [
-                "move",
-                "click",
-                "right_click",
-                "key"
-            ];
+            if (!socket.authenticated) {
+                const expectedToken =
+                    role === "agent" ? agentToken : phoneToken;
+                const validAuthentication =
+                    message &&
+                    message.type === "authenticate" &&
+                    tokensMatch(message.token, expectedToken);
 
-            if (!allowedActions.includes(data.action)) return;
+                if (!validAuthentication) {
+                    send(socket, {
+                        type: "auth_error",
+                        message: "Token inválido."
+                    });
+                    socket.close(4001, "Unauthorized");
+                    return;
+                }
 
-            // Envia os comandos para o Python
-            if (python.stdin.writable) {
-                python.stdin.write(JSON.stringify(data) + "\n");
+                socket.authenticated = true;
+
+                if (role === "agent") {
+                    if (
+                        agentSocket &&
+                        agentSocket !== socket &&
+                        agentSocket.readyState === WebSocket.OPEN
+                    ) {
+                        agentSocket.close(4002, "Replaced by a new agent");
+                    }
+
+                    agentSocket = socket;
+                    send(socket, {
+                        type: "authenticated",
+                        role: "computer"
+                    });
+                    sendPhoneStatus();
+                    return;
+                }
+
+                if (
+                    phoneSocket &&
+                    phoneSocket !== socket &&
+                    phoneSocket.readyState === WebSocket.OPEN
+                ) {
+                    phoneSocket.close(4002, "Replaced by a new phone");
+                }
+
+                phoneSocket = socket;
+                send(socket, {
+                    type: "authenticated",
+                    role: "phone",
+                    agentConnected: isAgentConnected()
+                });
+                return;
             }
 
-        } catch (error) {
-            console.error(
-                `Mensagem inválida de ${clientAddress}: ${error.message}`
-            );
-        }
+            if (role !== "phone") {
+                socket.close(1008, "Unexpected agent message");
+                return;
+            }
+
+            const command = normalizeCommand(message);
+
+            if (!command) {
+                send(socket, {
+                    type: "error",
+                    code: "invalid_command",
+                    message: "Comando não permitido."
+                });
+                return;
+            }
+
+            if (!isAgentConnected()) {
+                send(socket, {
+                    type: "error",
+                    code: "computer_offline",
+                    message: "O agente do computador está desconectado."
+                });
+                sendPhoneStatus();
+                return;
+            }
+
+            agentSocket.send(JSON.stringify(command), (error) => {
+                if (error) {
+                    send(socket, {
+                        type: "error",
+                        code: "command_delivery_failed",
+                        message: "Não foi possível enviar o comando ao computador."
+                    });
+                }
+            });
+        });
+
+        socket.on("close", () => {
+            if (agentSocket === socket) {
+                agentSocket = null;
+                sendPhoneStatus();
+            }
+
+            if (phoneSocket === socket) {
+                phoneSocket = null;
+            }
+        });
+
+        socket.on("error", (error) => {
+            console.error("WebSocket connection error:", error.message);
+        });
     });
 
-    socket.on("close", () => {
-        if (authenticated) {
-            console.log(
-                `[${new Date().toISOString()}] Cliente desconectado: ${clientAddress}`
-            );
-        }
-    });
-});
+    const heartbeat = setInterval(() => {
+        for (const socket of webSocketServer.clients) {
+            if (socket.isAlive === false) {
+                socket.terminate();
+                continue;
+            }
 
-// Inicia o servidor
-server.listen(PORT, "0.0.0.0", () => {
-    console.log("Servidor iniciado!");
-    console.log("Porta:", PORT);
-    console.log("Token de acesso:", TOKEN);
-});
+            socket.isAlive = false;
+            socket.ping();
+        }
+    }, 30000);
+    heartbeat.unref();
+
+    server.webSocketServer = webSocketServer;
+    server.stopHeartbeat = () => clearInterval(heartbeat);
+
+    return server;
+}
+
+function startServer() {
+    const port = Number(process.env.PORT || 3000);
+
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new Error("PORT must be a valid TCP port.");
+    }
+
+    const server = createRelayServer({
+        agentToken: process.env.AGENT_TOKEN,
+        phoneToken: process.env.PHONE_TOKEN
+    });
+
+    server.on("error", (error) => {
+        console.error("Server error:", error.message);
+        process.exitCode = 1;
+    });
+
+    server.listen(port, "0.0.0.0", () => {
+        console.log(`Relay server listening on port ${port}.`);
+    });
+
+    process.once("SIGTERM", () => {
+        server.stopHeartbeat();
+        for (const socket of server.webSocketServer.clients) {
+            socket.close(1001, "Server shutting down");
+        }
+        server.close();
+    });
+
+    return server;
+}
+
+if (require.main === module) {
+    try {
+        startServer();
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+    }
+}
+
+module.exports = { createRelayServer, startServer };

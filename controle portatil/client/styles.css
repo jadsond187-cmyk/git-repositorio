@@ -418,6 +418,15 @@ button {
     background: rgba(112, 225, 209, 0.06);
 }
 
+.action-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.48;
+}
+
+#touchpad.is-disabled {
+    opacity: 0.58;
+}
+
 .action-icon {
     display: grid;
     width: 38px;

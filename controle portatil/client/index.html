@@ -16,7 +16,7 @@
                 Controle remoto via Wi-Fi
             </div>
             <h1>Seu computador,<br><span>na palma da mão.</span></h1>
-            <p>Conecte seu celular e controle o computador com uma experiência simples e confortável.</p>
+            <p>Conecte o celular e o computador ao mesmo serviço Render para controlar o mouse à distância.</p>
         </header>
 
         <main class="dashboard">
@@ -31,17 +31,17 @@
                     </div>
                 </div>
 
-                <p class="card-description">Use o token exibido no terminal do servidor para iniciar uma sessão segura.</p>
+                <p class="card-description">Use o PHONE_TOKEN configurado como segredo no Render. O computador precisa estar com o agente local em execução.</p>
 
                 <form id="connectionForm">
-                    <label for="token">Token de acesso</label>
+                    <label for="token">Token do celular</label>
                     <div class="connect-row">
                         <div class="input-wrap">
                             <svg aria-hidden="true" viewBox="0 0 24 24">
                                 <rect x="4" y="10" width="16" height="11" rx="2"></rect>
                                 <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
                             </svg>
-                            <input id="token" name="token" type="password" autocomplete="off" placeholder="Cole seu token aqui" required>
+                            <input id="token" name="token" type="password" autocomplete="off" placeholder="Cole o PHONE_TOKEN aqui" required>
                         </div>
                         <button id="connect" class="connect-button" type="submit">
                             Conectar
@@ -50,7 +50,7 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="field-hint">O token fica no terminal onde o servidor está rodando.</p>
+                    <p class="field-hint">Nunca publique ou compartilhe este token.</p>
                 </form>
             </section>
 
@@ -85,7 +85,7 @@
                 </div>
 
                 <div class="click-actions" aria-label="Ações do mouse">
-                    <button id="leftClick" class="action-button" type="button">
+                    <button id="leftClick" class="action-button" type="button" disabled>
                         <span class="action-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24">
                                 <path d="M12 3a7 7 0 0 0-7 7v4a7 7 0 0 0 14 0v-4a7 7 0 0 0-7-7Z"></path>
@@ -94,7 +94,7 @@
                         </span>
                         <span class="action-copy"><strong>Clique esquerdo</strong><small>Selecionar</small></span>
                     </button>
-                    <button id="rightClick" class="action-button" type="button">
+                    <button id="rightClick" class="action-button" type="button" disabled>
                         <span class="action-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24">
                                 <path d="M12 3a7 7 0 0 0-7 7v4a7 7 0 0 0 14 0v-4a7 7 0 0 0-7-7Z"></path>
@@ -109,7 +109,7 @@
 
         <footer class="page-footer">
             <span class="footer-dot" aria-hidden="true"></span>
-            Os dispositivos precisam estar na mesma rede Wi-Fi.
+            Mantenha o agente aberto no computador. Não compartilhe os tokens.
         </footer>
     </div>
 </body>

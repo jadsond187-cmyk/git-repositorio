@@ -2,3 +2,11 @@
 # Dependencias e credenciais do projeto Node
 projetocadastro/node_modules/
 projetocadastro/.env
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
