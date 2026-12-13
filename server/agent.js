@@ -50,7 +50,7 @@ function readConfig(environment = process.env) {
 }
 
 function startAgent(config = readConfig()) {
-    const controllerPath = path.join(__dirname, "../python/controller.py");
+    const controllerPath = path.join(__dirname, "python/controller.py");
     const python = spawn(
         config.pythonCommand,
         ["-u", controllerPath],

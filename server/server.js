@@ -54,7 +54,7 @@ function createRelayServer({ agentToken, phoneToken }) {
         });
     });
 
-    app.use(express.static(path.join(__dirname, "../client")));
+    app.use(express.static(path.join(__dirname, "client")));
 
     const server = http.createServer(app);
     const webSocketServer = new WebSocketServer({

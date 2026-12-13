@@ -17,7 +17,7 @@ os salve no repositório.
 Crie um **Web Service** usando a branch `controle-portatil` deste repositório
 e configure:
 
-- **Root Directory:** `controle portatil/server`
+- **Root Directory:** `server`
 - **Build Command:** `npm install`
 - **Start Command:** `npm start`
 - **Environment:** `AGENT_TOKEN` e `PHONE_TOKEN`, cada um com um segredo
@@ -38,10 +38,10 @@ No computador que você quer controlar, em uma janela PowerShell na raiz do
 repositório:
 
 ```powershell
-py -m pip install -r ".\controle portatil\python\requirements.txt"
+py -m pip install -r ".\server\python\requirements.txt"
 $env:RENDER_URL = "https://SEU-SERVICO.onrender.com"
 $env:AGENT_TOKEN = "O-MESMO-AGENT_TOKEN-CONFIGURADO-NO-RENDER"
-node ".\controle portatil\server\agent.js"
+node ".\server\agent.js"
 ```
 
 Mantenha essa janela aberta e deixe o computador na sessão de usuário que quer
