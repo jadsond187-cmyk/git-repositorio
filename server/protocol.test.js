@@ -38,6 +38,14 @@ test("normalizes only supported commands within their bounds", () => {
         }),
         { type: "command", action: "key", key: "left" }
     );
+    assert.deepEqual(
+        normalizeCommand({
+            type: "command",
+            action: "scroll",
+            amount: 10
+        }),
+        { type: "command", action: "scroll", amount: 10 }
+    );
     assert.equal(
         normalizeCommand({
             type: "command",

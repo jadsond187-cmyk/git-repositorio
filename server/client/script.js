@@ -258,6 +258,25 @@ touchpad.addEventListener("touchend", (event) => {
     }
 });
 
+touchpad.addEventListener("wheel", (event) => {
+    event.preventDefault();
+
+    const multiplier =
+        event.deltaMode === 1
+            ? 16
+            : event.deltaMode === 2
+                ? touchpad.clientHeight
+                : 1;
+    const amount = Math.max(
+        -10,
+        Math.min(10, Math.round((-event.deltaY * multiplier) / 50))
+    );
+
+    if (amount !== 0) {
+        sendCommand({ action: "scroll", amount });
+    }
+}, { passive: false });
+
 leftClick.addEventListener("click", () => {
     sendCommand({ action: "click" });
 });
