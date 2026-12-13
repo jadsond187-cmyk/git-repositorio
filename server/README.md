@@ -39,10 +39,13 @@ repositório:
 
 ```powershell
 py -m pip install -r ".\server\python\requirements.txt"
-$env:RENDER_URL = "https://SEU-SERVICO.onrender.com"
+$env:RENDER_URL = "https://controle-portatio-3.onrender.com"
 $env:AGENT_TOKEN = "O-MESMO-AGENT_TOKEN-CONFIGURADO-NO-RENDER"
 node ".\server\agent.js"
 ```
+
+Se a URL exibida no painel do Render for diferente, substitua o valor de
+`RENDER_URL` pelo endereço atual do seu serviço.
 
 Mantenha essa janela aberta e deixe o computador na sessão de usuário que quer
 controlar. O agente faz uma conexão de saída com o Render; não é necessário
